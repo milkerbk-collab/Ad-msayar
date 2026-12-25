@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7faf7">
+  <meta name="description" content="Adımlarını takip et, günlük hedefine ulaş.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <title>Adımım</title>
+  <style>
+    :root{color-scheme:light;--green:#258653;--pale:#eaf5ee;--ink:#203128;--muted:#718078;--line:#e7ece8}
+    *{box-sizing:border-box} body{margin:0;background:#f5f7f5;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+    main{max-width:520px;margin:0 auto;min-height:100dvh;padding:24px 18px 36px}
+    header{display:flex;align-items:center;justify-content:space-between;margin:8px 2px 24px}
+    h1{font-size:25px;margin:0;font-weight:750;letter-spacing:-.7px}.sub{font-size:13px;color:var(--muted);margin-top:4px}
+    .pill{font-size:12px;background:var(--pale);color:var(--green);padding:8px 11px;border-radius:20px;font-weight:650}
+    .card{background:white;border:1px solid var(--line);border-radius:22px;padding:22px;margin-bottom:14px;box-shadow:0 5px 22px #20312808}
+    .center{text-align:center}.eyebrow{font-size:13px;color:var(--muted);font-weight:600}
+    .count{font-size:58px;line-height:1.15;font-weight:780;letter-spacing:-2px;margin:10px 0 3px}
+    .goaltext{font-size:13px;color:var(--muted)}
+    .track{height:9px;background:#edf1ee;border-radius:20px;margin:19px 0 8px;overflow:hidden}
+    .fill{height:100%;width:0;background:var(--green);border-radius:20px;transition:width .25s}
+    .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+    .stat{background:#fff;border:1px solid var(--line);border-radius:18px;padding:15px}
+    .stat strong{display:block;font-size:21px;margin-top:5px}.stat span{font-size:12px;color:var(--muted)}
+    h2{font-size:16px;margin:0 0 14px}
+    .row{display:flex;gap:9px;align-items:center}.row input{min-width:0;flex:1}
+    input{font:inherit;border:1px solid #dfe7e1;border-radius:12px;padding:12px;background:#fff;color:var(--ink);width:100%}
+    button{font:inherit;border:0;border-radius:12px;padding:12px 15px;background:var(--green);color:white;font-weight:650;cursor:pointer}
+    button.secondary{background:var(--pale);color:var(--green)}button:disabled{opacity:.5}
+    .hint{font-size:12px;color:var(--muted);line-height:1.5;margin:11px 0 0}
+    .history{display:flex;flex-direction:column;gap:10px}.day{display:flex;justify-content:space-between;font-size:14px}.day span:last-child{font-weight:700}
+    .empty{color:var(--muted);font-size:13px}
+    footer{text-align:center;color:#8a968e;font-size:11px;padding:8px 10px}
+    @media (prefers-reduced-motion:reduce){.fill{transition:none}}
+  </style>
+</head>
+<body>
+<main>
+  <header><div><h1>Adımım</h1><div class="sub" id="today"></div></div><div class="pill" id="sensorState">Sensör bekleniyor</div></header>
+  <section class="card center">
+    <div class="eyebrow">Bugünkü adımların</div>
+    <div class="count" id="steps">0</div>
+    <div class="goaltext" id="goalText">Günlük hedef: 8.000 adım</div>
+    <div class="track"><div class="fill" id="progress"></div></div>
+    <div class="goaltext" id="percent">Hedefin %0'ı</div>
+  </section>
+  <div class="stats">
+    <div class="stat"><span>Tahmini mesafe</span><strong id="distance">0,0 km</strong></div>
+    <div class="stat"><span>Hedefe kalan</span><strong id="remaining">8.000</strong></div>
+  </div>
+  <section class="card">
+    <h2>Adım ekle</h2>
+    <div class="row"><input id="manual" type="number" min="1" max="100000" inputmode="numeric" placeholder="Adım sayısı"><button id="add">Ekle</button></div>
+  </section>
+  <section class="card">
+    <h2>Günlük hedef</h2>
+    <div class="row"><input id="goal" type="number" min="100" max="100000" step="100" inputmode="numeric" value="8000"><button class="secondary" id="saveGoal">Kaydet</button></div>
+  </section>
+  <section class="card">
+    <h2>Geçmiş</h2><div class="history" id="history"><div class="empty">Henüz kayıt yok.</div></div>
+  </section>
+  <p class="hint">Otomatik sayım, telefonun hareket sensöründen yaklaşık olarak yapılır. Tarayıcı açık ve ekran etkin durumdayken çalışır; telefon kilitliyken veya başka uygulamadayken sayım durabilir. Daha güvenilir, arka planda sürekli sayım için Android uygulaması gerekir.</p>
+  <footer>Verilerin bu cihazdaki tarayıcıda saklanır.</footer>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const todayKey = () => new Date().toLocaleDateString('sv-SE');
+  const fmt = n => Math.round(n).toLocaleString('tr-TR');
+  let data = load();
+  let lastPeak = 0, lastStepAt = 0, baseline = null, lastDay = todayKey();
+  function load(){try{return JSON.parse(localStorage.getItem('adimim-data')) || {days:{},goal:8000}}catch(e){return {days:{},goal:8000}}}
+  function save(){localStorage.setItem('adimim-data',JSON.stringify(data))}
+  function day(){const k=todayKey(); if(!data.days[k])data.days[k]=0; return k}
+  function rollover(){const k=todayKey(); if(k!==lastDay){lastDay=k; baseline=null;lastPeak=0;}}
+  function render(){
+    rollover(); const n=data.days[day()]||0, g=data.goal||8000, p=Math.min(100,n/g*100);
+    $('steps').textContent=fmt(n); $('goalText').textContent='Günlük hedef: '+fmt(g)+' adım';
+    $('progress').style.width=p+'%'; $('percent').textContent='Hedefin %'+Math.round(p)+"'ı";
+    $('distance').textContent=(n*.0007).toLocaleString('tr-TR',{minimumFractionDigits:1,maximumFractionDigits:1})+' km';
+    $('remaining').textContent=fmt(Math.max(0,g-n)); $('goal').value=g;
+    const entries=Object.entries(data.days).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,7);
+    $('history').innerHTML=entries.length?entries.map(([d,v])=>`<div class="day"><span>${new Date(d+'T12:00:00').toLocaleDateString('tr-TR',{day:'numeric',month:'long'})}</span><span>${fmt(v)} adım</span></div>`).join(''):'<div class="empty">Henüz kayıt yok.</div>';
+    save();
+  }
+  function addSteps(n){if(!Number.isFinite(n)||n<1)return; data.days[day()]=(data.days[day()]||0)+Math.floor(n);render()}
+  $('today').textContent=new Date().toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long'});
+  $('add').addEventListener('click',()=>{addSteps(Number($('manual').value));$('manual').value=''});
+  $('manual').addEventListener('keydown',e=>{if(e.key==='Enter')$('add').click()});
+  $('saveGoal').addEventListener('click',()=>{const n=Math.floor(Number($('goal').value));if(n>=100&&n<=100000){data.goal=n;render()}});
+  function setSensor(t){$('sensorState').textContent=t}
+  // Simple peak-based accelerometer estimate; tune conservatively to reduce false positives.
+  function motion(e){
+    if(document.visibilityState!=='visible')return;
+    const a=e.accelerationIncludingGravity;if(!a)return;
+    const x=a.x||0,y=a.y||0,z=a.z||0, mag=Math.sqrt(x*x+y*y+z*z);
+    if(!baseline){baseline=mag;return}
+    baseline=baseline*.88+mag*.12;
+    const delta=Math.abs(mag-baseline), now=Date.now();
+    if(delta>1.7 && now-lastStepAt>330 && now-lastPeak<1800){addSteps(1);lastStepAt=now;lastPeak=0}
+    else if(delta>1.7 && now-lastStepAt>330){lastPeak=now}
+  }
+  function startMotion(){
+    if(!('DeviceMotionEvent' in window)){setSensor('Sensör desteklenmiyor');return}
+    window.addEventListener('devicemotion',motion,{passive:true});
+    setSensor('Hareket sensörü açık');
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){baseline=null;setSensor('Sensör yeniden bağlandı')}});
+  if('serviceWorker' in navigator && location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  startMotion(); render();
+})();
+</script>
+</body>
+</html>
