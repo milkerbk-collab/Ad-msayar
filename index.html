@@ -51,10 +51,6 @@
     <div class="stat"><span>Hedefe kalan</span><strong id="remaining">8.000</strong></div>
   </div>
   <section class="card">
-    <h2>Adım ekle</h2>
-    <div class="row"><input id="manual" type="number" min="1" max="100000" inputmode="numeric" placeholder="Adım sayısı"><button id="add">Ekle</button></div>
-  </section>
-  <section class="card">
     <h2>Günlük hedef</h2>
     <div class="row"><input id="goal" type="number" min="100" max="100000" step="100" inputmode="numeric" value="8000"><button class="secondary" id="saveGoal">Kaydet</button></div>
   </section>
@@ -87,8 +83,6 @@
   }
   function addSteps(n){if(!Number.isFinite(n)||n<1)return; data.days[day()]=(data.days[day()]||0)+Math.floor(n);render()}
   $('today').textContent=new Date().toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long'});
-  $('add').addEventListener('click',()=>{addSteps(Number($('manual').value));$('manual').value=''});
-  $('manual').addEventListener('keydown',e=>{if(e.key==='Enter')$('add').click()});
   $('saveGoal').addEventListener('click',()=>{const n=Math.floor(Number($('goal').value));if(n>=100&&n<=100000){data.goal=n;render()}});
   function setSensor(t){$('sensorState').textContent=t}
   // Simple peak-based accelerometer estimate; tune conservatively to reduce false positives.
