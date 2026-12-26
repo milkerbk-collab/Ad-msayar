@@ -83,11 +83,21 @@
   <section id="tableScreen" class="screen" hidden>
     <div class="card">
       <h2>Yürüyüş istatistikleri</h2>
-      <p class="hint" style="margin:0 0 14px">Günlük kayıtlarını tek bir tabloda karşılaştır.</p>
+      <p class="hint" style="margin:0 0 14px">Günlük kayıtlarını ve geçmiş dönemlerini incele.</p>
+      <div class="periods" role="group" aria-label="İstatistik alt ekranları"><button class="table-view active" data-table-view="summary">Genel tablo</button><button class="table-view" data-table-view="history">Geçmiş istatistikler</button></div>
+      <div id="summaryView">
       <div class="periods" role="group" aria-label="Tablo aralığı"><button class="table-period active" data-table-period="7">7 gün</button><button class="table-period" data-table-period="30">30 gün</button><button class="table-period" data-table-period="all">Tümü</button></div>
       <div class="stats"><div class="stat"><span>Toplam adım</span><strong id="tableTotal">0</strong></div><div class="stat"><span>Günlük ortalama</span><strong id="tableAverage">0</strong></div></div>
       <div class="table-wrap"><table class="activity-table"><thead><tr><th>Tarih</th><th>Adım</th><th>Mesafe</th><th>Hedef</th><th>Aktif saat</th></tr></thead><tbody id="allStatsRows"></tbody></table></div>
       <p class="hint">Mesafe yaklaşık hesaplanır (1 adım = 0,7 m). Aktif saat bilgisi yeni saatlik kayıtlar geldikçe görünür.</p>
+      </div>
+      <div id="historyView" hidden>
+        <div class="row" style="margin:4px 0 14px"><label for="historyMonth" class="eyebrow" style="white-space:nowrap">Geçmiş ay:</label><select id="historyMonth" style="flex:1;min-width:0;font:inherit;border:1px solid #dfe7e1;border-radius:12px;padding:12px;background:#fff;color:var(--ink)"></select></div>
+        <div class="stats"><div class="stat"><span>Ay toplamı</span><strong id="historyTotal">0</strong></div><div class="stat"><span>Günlük ortalama</span><strong id="historyAverage">0</strong></div></div>
+        <div class="peak" id="historyBest">En yüksek gün: —</div>
+        <div class="table-wrap" style="margin-top:12px"><table class="activity-table"><thead><tr><th>Tarih</th><th>Adım</th><th>Mesafe</th><th>Hedef</th></tr></thead><tbody id="historyRows"></tbody></table></div>
+        <p class="hint">Yalnızca adım kaydı bulunan günler listelenir. Kayıtların cihazındaki tarayıcı verilerinden alınır.</p>
+      </div>
     </div>
   </section>
   <footer>Verilerin bu cihazdaki tarayıcıda saklanır.</footer>
@@ -144,6 +154,21 @@
     $('allStatsRows').innerHTML=rows.length?rows.join(''):'<tr><td colspan="5" class="empty">Henüz istatistik kaydı yok.</td></tr>';
     $('tableTotal').textContent=fmt(total);$('tableAverage').textContent=fmt(selected.length?total/selected.length:0);
   }
+  function renderHistory(){
+    const keys=Object.keys(data.days).sort((a,b)=>b.localeCompare(a));
+    const months=[...new Set(keys.map(k=>k.slice(0,7)))];
+    const select=$('historyMonth'), previous=select.value;
+    select.innerHTML=months.length?months.map(m=>'<option value="'+m+'">'+new Date(m+'-01T12:00:00').toLocaleDateString('tr-TR',{month:'long',year:'numeric'})+'</option>').join(''):'<option value="">Kayıt bulunamadı</option>';
+    if(months.includes(previous))select.value=previous;
+    const month=select.value, monthKeys=keys.filter(k=>k.startsWith(month)).sort();
+    let total=0,bestDay=null,bestSteps=0;
+    const rows=monthKeys.map(k=>{const n=Number(data.days[k]||0);total+=n;if(n>bestSteps){bestSteps=n;bestDay=k}return '<tr><td>'+new Date(k+'T12:00:00').toLocaleDateString('tr-TR',{weekday:'short',day:'2-digit',month:'short'})+'</td><td>'+fmt(n)+'</td><td>'+(n*.0007).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' km</td><td>%'+Math.round(n/(data.goal||8000)*100)+'</td></tr>'});
+    $('historyRows').innerHTML=rows.length?rows.join(''):'<tr><td colspan="4" class="empty">Bu ay için kayıt yok.</td></tr>';
+    $('historyTotal').textContent=fmt(total);$('historyAverage').textContent=fmt(monthKeys.length?total/monthKeys.length:0);
+    $('historyBest').textContent=bestDay?'En yüksek gün: '+new Date(bestDay+'T12:00:00').toLocaleDateString('tr-TR',{day:'numeric',month:'long'})+' · '+fmt(bestSteps)+' adım':'En yüksek gün: —';
+  }
+  document.querySelectorAll('.table-view').forEach(b=>b.addEventListener('click',()=>{const history=b.dataset.tableView==='history';$('summaryView').hidden=history;$('historyView').hidden=!history;document.querySelectorAll('.table-view').forEach(x=>x.classList.toggle('active',x===b));if(history)renderHistory()}));
+  $('historyMonth').addEventListener('change',renderHistory);
   function showScreen(name){const screens={home:'homeScreen',activity:'activityScreen',table:'tableScreen'};Object.entries(screens).forEach(([k,id])=>$(id).hidden=k!==name);['home','activity','table'].forEach(k=>$(k+'Tab').classList.toggle('active',k===name));if(name==='activity')renderActivity();if(name==='table')renderStatsTable()}
   $('homeTab').addEventListener('click',()=>showScreen('home'));
   $('activityTab').addEventListener('click',()=>showScreen('activity'));
