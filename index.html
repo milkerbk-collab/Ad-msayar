@@ -34,7 +34,7 @@
     .empty{color:var(--muted);font-size:13px}
     .tabs,.periods{display:flex;gap:8px;margin:0 0 14px}.tabs button,.periods button{flex:1}
     button.tab,button.period{background:#fff;color:var(--muted);border:1px solid var(--line)}button.tab.active,button.period.active{background:var(--pale);color:var(--green);border-color:#cfe5d6}
-    .screen[hidden]{display:none}.peak{background:var(--pale);color:var(--green);border-radius:13px;padding:13px;font-size:14px;font-weight:650;margin-top:14px}
+    .screen[hidden]{display:none}.table-period{background:#fff;color:var(--muted);border:1px solid var(--line);flex:1}.table-period.active{background:var(--pale);color:var(--green);border-color:#cfe5d6}.peak{background:var(--pale);color:var(--green);border-radius:13px;padding:13px;font-size:14px;font-weight:650;margin-top:14px}
     .table-wrap{overflow-x:auto}.activity-table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}.activity-table th,.activity-table td{padding:11px 8px;border-bottom:1px solid var(--line);white-space:nowrap}.activity-table th{color:var(--muted);font-weight:600}.activity-table td:last-child,.activity-table th:last-child{text-align:right;font-weight:650}
     footer{text-align:center;color:#8a968e;font-size:11px;padding:8px 10px}
     @media (prefers-reduced-motion:reduce){.fill{transition:none}}
@@ -43,7 +43,7 @@
 <body>
 <main>
   <header><div><h1>Adımım</h1><div class="sub" id="today"></div></div><div class="pill" id="sensorState">Sensör bekleniyor</div></header>
-  <nav class="tabs" aria-label="Ekranlar"><button id="homeTab" class="tab active">Ana sayfa</button><button id="activityTab" class="tab">Aktivite analizi</button></nav>
+  <nav class="tabs" aria-label="Ekranlar"><button id="homeTab" class="tab active">Ana sayfa</button><button id="activityTab" class="tab">Aktivite analizi</button><button id="tableTab" class="tab">İstatistik tablosu</button></nav>
   <div id="homeScreen" class="screen">
   <section class="card center">
     <div class="eyebrow">Bugünkü adımların</div>
@@ -78,6 +78,16 @@
       <h2 id="activityTitle">Bugün saatlere göre</h2>
       <div class="table-wrap"><table class="activity-table"><thead id="activityHead"></thead><tbody id="activityRows"></tbody></table></div>
       <p class="hint" id="activityNote">Saatlik kayıtlar bu özellik eklendikten sonra birikmeye başlar. Önceki günlerin toplam adımları saat bilgisi içermediği için saatlere dağıtılamaz.</p>
+    </div>
+  </section>
+  <section id="tableScreen" class="screen" hidden>
+    <div class="card">
+      <h2>Yürüyüş istatistikleri</h2>
+      <p class="hint" style="margin:0 0 14px">Günlük kayıtlarını tek bir tabloda karşılaştır.</p>
+      <div class="periods" role="group" aria-label="Tablo aralığı"><button class="table-period active" data-table-period="7">7 gün</button><button class="table-period" data-table-period="30">30 gün</button><button class="table-period" data-table-period="all">Tümü</button></div>
+      <div class="stats"><div class="stat"><span>Toplam adım</span><strong id="tableTotal">0</strong></div><div class="stat"><span>Günlük ortalama</span><strong id="tableAverage">0</strong></div></div>
+      <div class="table-wrap"><table class="activity-table"><thead><tr><th>Tarih</th><th>Adım</th><th>Mesafe</th><th>Hedef</th><th>Aktif saat</th></tr></thead><tbody id="allStatsRows"></tbody></table></div>
+      <p class="hint">Mesafe yaklaşık hesaplanır (1 adım = 0,7 m). Aktif saat bilgisi yeni saatlik kayıtlar geldikçe görünür.</p>
     </div>
   </section>
   <footer>Verilerin bu cihazdaki tarayıcıda saklanır.</footer>
@@ -125,8 +135,20 @@
     $('peakSummary').textContent=total?('En aktif zamanın: '+peakLabel+' · '+fmt(total)+' adım kaydedildi'):'Henüz bu döneme ait adım verisi yok.';
     $('activityNote').textContent='Saatlik analiz, bu özellik eklendikten sonra kaydedilen adımları kapsar. Eski toplamlar saat bilgisi içermediğinden saatlere dağıtılamaz.';
   }
-  $('homeTab').addEventListener('click',()=>{ $('homeScreen').hidden=false;$('activityScreen').hidden=true;$('homeTab').classList.add('active');$('activityTab').classList.remove('active')});
-  $('activityTab').addEventListener('click',()=>{ $('homeScreen').hidden=true;$('activityScreen').hidden=false;$('activityTab').classList.add('active');$('homeTab').classList.remove('active');renderActivity()});
+  let tableDays=7;
+  function renderStatsTable(){
+    const keys=Object.keys(data.days).sort((a,b)=>b.localeCompare(a));
+    const selected=tableDays==='all'?keys:keys.slice(0,tableDays);
+    let total=0;
+    const rows=selected.map(key=>{const steps=Number(data.days[key]||0);total+=steps;const hours=data.hours[key]||{};let best='—',bestN=0;for(let h=0;h<24;h++){const v=Number(hours[String(h)]||0);if(v>bestN){bestN=v;best=hourLabel(h)}}const date=new Date(key+'T12:00:00').toLocaleDateString('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric'});return '<tr><td>'+date+'</td><td>'+fmt(steps)+'</td><td>'+(steps*.0007).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' km</td><td>%'+Math.round(steps/(data.goal||8000)*100)+'</td><td>'+best+'</td></tr>'});
+    $('allStatsRows').innerHTML=rows.length?rows.join(''):'<tr><td colspan="5" class="empty">Henüz istatistik kaydı yok.</td></tr>';
+    $('tableTotal').textContent=fmt(total);$('tableAverage').textContent=fmt(selected.length?total/selected.length:0);
+  }
+  function showScreen(name){const screens={home:'homeScreen',activity:'activityScreen',table:'tableScreen'};Object.entries(screens).forEach(([k,id])=>$(id).hidden=k!==name);['home','activity','table'].forEach(k=>$(k+'Tab').classList.toggle('active',k===name));if(name==='activity')renderActivity();if(name==='table')renderStatsTable()}
+  $('homeTab').addEventListener('click',()=>showScreen('home'));
+  $('activityTab').addEventListener('click',()=>showScreen('activity'));
+  $('tableTab').addEventListener('click',()=>showScreen('table'));
+  document.querySelectorAll('.table-period').forEach(b=>b.addEventListener('click',()=>{tableDays=b.dataset.tablePeriod==='all'?'all':Number(b.dataset.tablePeriod);document.querySelectorAll('.table-period').forEach(x=>x.classList.toggle('active',x===b));renderStatsTable()}));
   document.querySelectorAll('.period').forEach(b=>b.addEventListener('click',()=>{activityPeriod=b.dataset.period;document.querySelectorAll('.period').forEach(x=>x.classList.toggle('active',x===b));renderActivity()}));
   $('saveGoal').addEventListener('click',()=>{const n=Math.floor(Number($('goal').value));if(n>=100&&n<=100000){data.goal=n;render()}});
   function setSensor(t){$('sensorState').textContent=t}
