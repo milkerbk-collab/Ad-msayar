@@ -68,7 +68,8 @@
       <button id="timerLap" class="secondary" disabled>Tur</button>
       <button id="timerReset" class="secondary">Sıfırla</button>
     </div>
-    <div class="laps-title">Tur kayıtları</div>
+    <div class="stat" style="margin-top:14px;text-align:center"><span>Kronometre boyunca atılan adım</span><strong id="timerSteps">0 adım</strong></div>
+    <div class="laps-title">Tur kayıtları · her turdaki adımlar</div>
     <div id="timerLaps" class="timer-laps"><div class="empty">Henüz tur kaydı yok.</div></div>
   </section>
   <section class="card">
@@ -141,13 +142,15 @@
   }
   function addSteps(n){if(!Number.isFinite(n)||n<1)return; const count=Math.floor(n), key=day(), hour=String(new Date().getHours()); data.days[key]=(data.days[key]||0)+count; if(!data.hours[key])data.hours[key]={}; data.hours[key][hour]=(data.hours[key][hour]||0)+count; render(); if(!$('activityScreen').hidden)renderActivity()}
   // Stopwatch: elapsed time is calculated from timestamps to avoid interval drift.
-  let timerRunning=false, timerStartedAt=0, timerElapsed=0, timerInterval=null, lapNumber=0;
+  let timerRunning=false, timerStartedAt=0, timerElapsed=0, timerInterval=null, lapNumber=0, timerStartSteps=0, previousLapSteps=0;
   function timerValue(){return timerElapsed+(timerRunning?Date.now()-timerStartedAt:0)}
   function formatTimer(ms){const cs=Math.floor(ms/10)%100,sec=Math.floor(ms/1000)%60,min=Math.floor(ms/60000)%60,hour=Math.floor(ms/3600000);return (hour?String(hour).padStart(2,'0')+':':'')+String(min).padStart(2,'0')+':'+String(sec).padStart(2,'0')+'.'+String(cs).padStart(2,'0')}
-  function paintTimer(){$('stopwatchDisplay').textContent=formatTimer(timerValue())}
-  function startTimer(){if(timerRunning){timerElapsed=timerValue();timerRunning=false;clearInterval(timerInterval);timerInterval=null;$('timerStart').textContent='Devam et';$('timerLap').disabled=true;paintTimer();return}timerStartedAt=Date.now();timerRunning=true;timerInterval=setInterval(paintTimer,37);$('timerStart').textContent='Durdur';$('timerLap').disabled=false;paintTimer()}
-  function resetTimer(){timerRunning=false;clearInterval(timerInterval);timerInterval=null;timerElapsed=0;timerStartedAt=0;lapNumber=0;$('timerStart').textContent='Başlat';$('timerLap').disabled=true;$('timerLaps').innerHTML='<div class="empty">Henüz tur kaydı yok.</div>';paintTimer()}
-  function recordLap(){if(!timerRunning)return;lapNumber++;const total=timerValue();const previous=Number($('timerLaps').dataset.previous||0);const row=document.createElement('div');row.className='lap-row';const label=document.createElement('span');label.textContent='Tur '+lapNumber;const values=document.createElement('strong');values.textContent=formatTimer(total-previous)+'  ·  '+formatTimer(total);row.append(label,values);if(lapNumber===1)$('timerLaps').innerHTML='';$('timerLaps').prepend(row);$('timerLaps').dataset.previous=String(total)}
+  function currentSteps(){return Number(data.days[day()]||0)}
+  function timerStepCount(){return Math.max(0,currentSteps()-timerStartSteps)}
+  function paintTimer(){$('stopwatchDisplay').textContent=formatTimer(timerValue());$('timerSteps').textContent=fmt(timerStepCount())+' adım'}
+  function startTimer(){if(timerRunning){timerElapsed=timerValue();timerRunning=false;clearInterval(timerInterval);timerInterval=null;$('timerStart').textContent='Devam et';$('timerLap').disabled=true;paintTimer();return}if(timerElapsed===0&&lapNumber===0){timerStartSteps=currentSteps();previousLapSteps=0}$('timerLap').disabled=false;timerStartedAt=Date.now();timerRunning=true;timerInterval=setInterval(paintTimer,250);$('timerStart').textContent='Durdur';paintTimer()}
+  function resetTimer(){timerRunning=false;clearInterval(timerInterval);timerInterval=null;timerElapsed=0;timerStartedAt=0;lapNumber=0;timerStartSteps=currentSteps();previousLapSteps=0;$('timerLaps').dataset.previous='0';$('timerStart').textContent='Başlat';$('timerLap').disabled=true;$('timerLaps').innerHTML='<div class="empty">Henüz tur kaydı yok.</div>';paintTimer()}
+  function recordLap(){if(!timerRunning)return;lapNumber++;const total=timerValue(),totalSteps=timerStepCount(),lapSteps=Math.max(0,totalSteps-previousLapSteps);const previous=Number($('timerLaps').dataset.previous||0);const row=document.createElement('div');row.className='lap-row';const label=document.createElement('span');label.textContent='Tur '+lapNumber+' · '+fmt(lapSteps)+' adım';const values=document.createElement('strong');values.textContent=formatTimer(total-previous)+'  ·  '+formatTimer(total);row.append(label,values);if(lapNumber===1)$('timerLaps').innerHTML='';$('timerLaps').prepend(row);$('timerLaps').dataset.previous=String(total);previousLapSteps=totalSteps;paintTimer()}
   $('timerStart').addEventListener('click',startTimer);$('timerLap').addEventListener('click',recordLap);$('timerReset').addEventListener('click',resetTimer);paintTimer();
     $('today').textContent=new Date().toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long'});
   let activityPeriod='day';
