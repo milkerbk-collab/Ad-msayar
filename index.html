@@ -32,6 +32,10 @@
     .hint{font-size:12px;color:var(--muted);line-height:1.5;margin:11px 0 0}
     .history{display:flex;flex-direction:column;gap:10px}.day{display:flex;justify-content:space-between;font-size:14px}.day span:last-child{font-weight:700}
     .empty{color:var(--muted);font-size:13px}
+    .tabs,.periods{display:flex;gap:8px;margin:0 0 14px}.tabs button,.periods button{flex:1}
+    button.tab,button.period{background:#fff;color:var(--muted);border:1px solid var(--line)}button.tab.active,button.period.active{background:var(--pale);color:var(--green);border-color:#cfe5d6}
+    .screen[hidden]{display:none}.peak{background:var(--pale);color:var(--green);border-radius:13px;padding:13px;font-size:14px;font-weight:650;margin-top:14px}
+    .table-wrap{overflow-x:auto}.activity-table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}.activity-table th,.activity-table td{padding:11px 8px;border-bottom:1px solid var(--line);white-space:nowrap}.activity-table th{color:var(--muted);font-weight:600}.activity-table td:last-child,.activity-table th:last-child{text-align:right;font-weight:650}
     footer{text-align:center;color:#8a968e;font-size:11px;padding:8px 10px}
     @media (prefers-reduced-motion:reduce){.fill{transition:none}}
   </style>
@@ -39,6 +43,8 @@
 <body>
 <main>
   <header><div><h1>Adımım</h1><div class="sub" id="today"></div></div><div class="pill" id="sensorState">Sensör bekleniyor</div></header>
+  <nav class="tabs" aria-label="Ekranlar"><button id="homeTab" class="tab active">Ana sayfa</button><button id="activityTab" class="tab">Aktivite analizi</button></nav>
+  <div id="homeScreen" class="screen">
   <section class="card center">
     <div class="eyebrow">Bugünkü adımların</div>
     <div class="count" id="steps">0</div>
@@ -58,6 +64,22 @@
     <h2>Geçmiş</h2><div class="history" id="history"><div class="empty">Henüz kayıt yok.</div></div>
   </section>
   <p class="hint">Otomatik sayım, telefonun hareket sensöründen yaklaşık olarak yapılır. Tarayıcı açık ve ekran etkin durumdayken çalışır; telefon kilitliyken veya başka uygulamadayken sayım durabilir. Daha güvenilir, arka planda sürekli sayım için Android uygulaması gerekir.</p>
+  </div>
+  <section id="activityScreen" class="screen" hidden>
+    <div class="card">
+      <h2>En aktif olduğun zamanlar</h2>
+      <p class="hint" style="margin:0 0 14px">Adımların kaydedildikçe hangi saatlerde daha çok yürüdüğünü burada görebilirsin.</p>
+      <div class="periods" role="group" aria-label="Analiz dönemi">
+        <button class="period active" data-period="day">Günlük</button><button class="period" data-period="week">Haftalık</button><button class="period" data-period="month">Aylık</button>
+      </div>
+      <div class="peak" id="peakSummary">Henüz yeterli aktivite verisi yok.</div>
+    </div>
+    <div class="card">
+      <h2 id="activityTitle">Bugün saatlere göre</h2>
+      <div class="table-wrap"><table class="activity-table"><thead id="activityHead"></thead><tbody id="activityRows"></tbody></table></div>
+      <p class="hint" id="activityNote">Saatlik kayıtlar bu özellik eklendikten sonra birikmeye başlar. Önceki günlerin toplam adımları saat bilgisi içermediği için saatlere dağıtılamaz.</p>
+    </div>
+  </section>
   <footer>Verilerin bu cihazdaki tarayıcıda saklanır.</footer>
 </main>
 <script>
@@ -66,6 +88,7 @@
   const todayKey = () => new Date().toLocaleDateString('sv-SE');
   const fmt = n => Math.round(n).toLocaleString('tr-TR');
   let data = load();
+  if(!data.hours)data.hours={};
   let lastPeak = 0, lastStepAt = 0, baseline = null, lastDay = todayKey();
   function load(){try{return JSON.parse(localStorage.getItem('adimim-data')) || {days:{},goal:8000}}catch(e){return {days:{},goal:8000}}}
   function save(){localStorage.setItem('adimim-data',JSON.stringify(data))}
@@ -81,8 +104,30 @@
     $('history').innerHTML=entries.length?entries.map(([d,v])=>`<div class="day"><span>${new Date(d+'T12:00:00').toLocaleDateString('tr-TR',{day:'numeric',month:'long'})}</span><span>${fmt(v)} adım</span></div>`).join(''):'<div class="empty">Henüz kayıt yok.</div>';
     save();
   }
-  function addSteps(n){if(!Number.isFinite(n)||n<1)return; data.days[day()]=(data.days[day()]||0)+Math.floor(n);render()}
+  function addSteps(n){if(!Number.isFinite(n)||n<1)return; const count=Math.floor(n), key=day(), hour=String(new Date().getHours()); data.days[key]=(data.days[key]||0)+count; if(!data.hours[key])data.hours[key]={}; data.hours[key][hour]=(data.hours[key][hour]||0)+count; render(); if(!$('activityScreen').hidden)renderActivity()}
   $('today').textContent=new Date().toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long'});
+  let activityPeriod='day';
+  function hourLabel(h){return String(h).padStart(2,'0')+':00–'+String((Number(h)+1)%24).padStart(2,'0')+':00'}
+  function renderActivity(){
+    const now=new Date(), today=todayKey(), rows=[]; let total=0, peakLabel='—', peakValue=0;
+    if(activityPeriod==='day'){
+      $('activityTitle').textContent='Bugün saatlere göre';
+      $('activityHead').innerHTML='<tr><th>Saat aralığı</th><th>Adım</th></tr>';
+      for(let h=0;h<24;h++){const v=Number(data.hours[today]?.[String(h)]||0);rows.push([hourLabel(h),v]);total+=v;if(v>peakValue){peakValue=v;peakLabel=hourLabel(h)}}
+      $('activityRows').innerHTML=rows.map(([l,v])=>'<tr><td>'+l+'</td><td>'+fmt(v)+'</td></tr>').join('');
+    }else{
+      const days=activityPeriod==='week'?7:30;
+      $('activityTitle').textContent=activityPeriod==='week'?'Son 7 güne göre':'Son 30 güne göre';
+      $('activityHead').innerHTML='<tr><th>Gün</th><th>En aktif saat</th><th>Adım</th></tr>';
+      for(let i=days-1;i>=0;i--){const d=new Date(now);d.setDate(now.getDate()-i);const key=d.toLocaleDateString('sv-SE'), hours=data.hours[key]||{};let best='—',bestN=0;for(let h=0;h<24;h++){const v=Number(hours[String(h)]||0);if(v>bestN){bestN=v;best=hourLabel(h)}}const v=Number(data.days[key]||0);total+=v;if(bestN>peakValue){peakValue=bestN;peakLabel=best+' ('+d.toLocaleDateString('tr-TR',{day:'numeric',month:'short'})+')'}rows.push([d.toLocaleDateString('tr-TR',{weekday:'short',day:'numeric',month:'short'}),best,fmt(v)])}
+      $('activityRows').innerHTML=rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td></tr>').join('');
+    }
+    $('peakSummary').textContent=total?('En aktif zamanın: '+peakLabel+' · '+fmt(total)+' adım kaydedildi'):'Henüz bu döneme ait adım verisi yok.';
+    $('activityNote').textContent='Saatlik analiz, bu özellik eklendikten sonra kaydedilen adımları kapsar. Eski toplamlar saat bilgisi içermediğinden saatlere dağıtılamaz.';
+  }
+  $('homeTab').addEventListener('click',()=>{ $('homeScreen').hidden=false;$('activityScreen').hidden=true;$('homeTab').classList.add('active');$('activityTab').classList.remove('active')});
+  $('activityTab').addEventListener('click',()=>{ $('homeScreen').hidden=true;$('activityScreen').hidden=false;$('activityTab').classList.add('active');$('homeTab').classList.remove('active');renderActivity()});
+  document.querySelectorAll('.period').forEach(b=>b.addEventListener('click',()=>{activityPeriod=b.dataset.period;document.querySelectorAll('.period').forEach(x=>x.classList.toggle('active',x===b));renderActivity()}));
   $('saveGoal').addEventListener('click',()=>{const n=Math.floor(Number($('goal').value));if(n>=100&&n<=100000){data.goal=n;render()}});
   function setSensor(t){$('sensorState').textContent=t}
   // Simple peak-based accelerometer estimate; tune conservatively to reduce false positives.
