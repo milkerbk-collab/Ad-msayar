@@ -36,6 +36,10 @@
     button.tab,button.period{background:#fff;color:var(--muted);border:1px solid var(--line)}button.tab.active,button.period.active{background:var(--pale);color:var(--green);border-color:#cfe5d6}
     .screen[hidden]{display:none}.table-period{background:#fff;color:var(--muted);border:1px solid var(--line);flex:1}.table-period.active{background:var(--pale);color:var(--green);border-color:#cfe5d6}.peak{background:var(--pale);color:var(--green);border-radius:13px;padding:13px;font-size:14px;font-weight:650;margin-top:14px}
     .table-wrap{overflow-x:auto}.activity-table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}.activity-table th,.activity-table td{padding:11px 8px;border-bottom:1px solid var(--line);white-space:nowrap}.activity-table th{color:var(--muted);font-weight:600}.activity-table td:last-child,.activity-table th:last-child{text-align:right;font-weight:650}
+    .stopwatch-display{text-align:center;font-size:44px;font-weight:750;letter-spacing:1px;font-variant-numeric:tabular-nums;margin:8px 0 18px}
+    .stopwatch-controls{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px}.stopwatch-controls button{padding:11px 8px}
+    .laps-title{font-size:12px;color:var(--muted);font-weight:650;margin:18px 0 8px}.timer-laps{display:flex;flex-direction:column;gap:8px;max-height:190px;overflow:auto}
+    .lap-row{display:flex;justify-content:space-between;gap:12px;padding:9px 11px;background:#f7f9f7;border-radius:10px;font-size:13px}.lap-row strong{font-variant-numeric:tabular-nums}
     footer{text-align:center;color:#8a968e;font-size:11px;padding:8px 10px}
     @media (prefers-reduced-motion:reduce){.fill{transition:none}}
   </style>
@@ -56,6 +60,17 @@
     <div class="stat"><span>Tahmini mesafe</span><strong id="distance">0,0 km</strong></div>
     <div class="stat"><span>Hedefe kalan</span><strong id="remaining">8.000</strong></div>
   </div>
+  <section class="card stopwatch-card">
+    <h2>Kronometre</h2>
+    <div class="stopwatch-display" id="stopwatchDisplay" role="timer" aria-live="off">00:00.00</div>
+    <div class="stopwatch-controls">
+      <button id="timerStart">Başlat</button>
+      <button id="timerLap" class="secondary" disabled>Tur</button>
+      <button id="timerReset" class="secondary">Sıfırla</button>
+    </div>
+    <div class="laps-title">Tur kayıtları</div>
+    <div id="timerLaps" class="timer-laps"><div class="empty">Henüz tur kaydı yok.</div></div>
+  </section>
   <section class="card">
     <h2>Günlük hedef</h2>
     <div class="row"><input id="goal" type="number" min="100" max="100000" step="100" inputmode="numeric" value="8000"><button class="secondary" id="saveGoal">Kaydet</button></div>
@@ -125,7 +140,16 @@
     save();
   }
   function addSteps(n){if(!Number.isFinite(n)||n<1)return; const count=Math.floor(n), key=day(), hour=String(new Date().getHours()); data.days[key]=(data.days[key]||0)+count; if(!data.hours[key])data.hours[key]={}; data.hours[key][hour]=(data.hours[key][hour]||0)+count; render(); if(!$('activityScreen').hidden)renderActivity()}
-  $('today').textContent=new Date().toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long'});
+  // Stopwatch: elapsed time is calculated from timestamps to avoid interval drift.
+  let timerRunning=false, timerStartedAt=0, timerElapsed=0, timerInterval=null, lapNumber=0;
+  function timerValue(){return timerElapsed+(timerRunning?Date.now()-timerStartedAt:0)}
+  function formatTimer(ms){const cs=Math.floor(ms/10)%100,sec=Math.floor(ms/1000)%60,min=Math.floor(ms/60000)%60,hour=Math.floor(ms/3600000);return (hour?String(hour).padStart(2,'0')+':':'')+String(min).padStart(2,'0')+':'+String(sec).padStart(2,'0')+'.'+String(cs).padStart(2,'0')}
+  function paintTimer(){$('stopwatchDisplay').textContent=formatTimer(timerValue())}
+  function startTimer(){if(timerRunning){timerElapsed=timerValue();timerRunning=false;clearInterval(timerInterval);timerInterval=null;$('timerStart').textContent='Devam et';$('timerLap').disabled=true;paintTimer();return}timerStartedAt=Date.now();timerRunning=true;timerInterval=setInterval(paintTimer,37);$('timerStart').textContent='Durdur';$('timerLap').disabled=false;paintTimer()}
+  function resetTimer(){timerRunning=false;clearInterval(timerInterval);timerInterval=null;timerElapsed=0;timerStartedAt=0;lapNumber=0;$('timerStart').textContent='Başlat';$('timerLap').disabled=true;$('timerLaps').innerHTML='<div class="empty">Henüz tur kaydı yok.</div>';paintTimer()}
+  function recordLap(){if(!timerRunning)return;lapNumber++;const total=timerValue();const previous=Number($('timerLaps').dataset.previous||0);const row=document.createElement('div');row.className='lap-row';const label=document.createElement('span');label.textContent='Tur '+lapNumber;const values=document.createElement('strong');values.textContent=formatTimer(total-previous)+'  ·  '+formatTimer(total);row.append(label,values);if(lapNumber===1)$('timerLaps').innerHTML='';$('timerLaps').prepend(row);$('timerLaps').dataset.previous=String(total)}
+  $('timerStart').addEventListener('click',startTimer);$('timerLap').addEventListener('click',recordLap);$('timerReset').addEventListener('click',resetTimer);paintTimer();
+    $('today').textContent=new Date().toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long'});
   let activityPeriod='day';
   function hourLabel(h){return String(h).padStart(2,'0')+':00–'+String((Number(h)+1)%24).padStart(2,'0')+':00'}
   function renderActivity(){
